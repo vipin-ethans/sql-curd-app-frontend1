@@ -1,0 +1,48 @@
+version: '3.8'
+
+services:
+  db:
+    image: mysql:latest
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass
+      MYSQL_DATABASE: mydb
+    volumes:
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "3306:3306"
+
+  create:
+    build:
+      context: .
+      dockerfile: create/Dockerfile
+    depends_on: [db]
+
+  read:
+    build:
+      context: .
+      dockerfile: read/Dockerfile
+    depends_on: [db]
+
+  update:
+    build:
+      context: .
+      dockerfile: update/Dockerfile
+    depends_on: [db]
+
+  delete:
+    build:
+      context: .
+      dockerfile: delete/Dockerfile
+    depends_on: [db]
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - create
+      - read
+      - update
+      - delete
+

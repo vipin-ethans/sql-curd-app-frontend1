@@ -1,0 +1,370 @@
+.:
+create/
+db/
+delete/
+docker-compose.yaml
+final
+frontend/
+read/
+shared/
+update/
+
+./create:
+Dockerfile
+app.py
+requirements.txt
+
+./db:
+init.sql
+
+./delete:
+Dockerfile
+app.py
+requirements.txt
+
+./frontend:
+Dockerfile
+index.html
+nginx.conf
+script.js
+
+./read:
+Dockerfile
+app.py
+requirements.txt
+
+./shared:
+db_config.py
+
+./update:
+Dockerfile
+app.py
+requirements.txt
+create folder
+# -------- Stage 1: Builder --------
+FROM python:3.10-slim AS builder
+
+WORKDIR /app
+
+# Install build dependencies
+RUN apt-get update && apt-get install -y gcc
+
+# Copy requirements and install
+COPY create/requirements.txt .
+RUN pip install --user -r requirements.txt
+
+# Copy app code and shared config
+COPY create/app.py .
+COPY shared/db_config.py ./shared/db_config.py
+
+# -------- Stage 2: Runtime --------
+FROM python:3.10-slim
+
+WORKDIR /app
+
+# Copy installed packages
+COPY --from=builder /root/.local /root/.local
+ENV PATH=/root/.local/bin:$PATH
+
+# Copy app and shared config
+COPY create/app.py .
+COPY shared/db_config.py ./shared/db_config.py
+
+EXPOSE 5000
+CMD ["python", "app.py"]
+
+from flask import Flask, request, jsonify
+from shared.db_config import get_connection
+
+app = Flask(__name__)
+
+@app.route('/create', methods=['POST'])
+def create_user():
+    data = request.json
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("INSERT INTO users (name, email) VALUES (%s, %s)", (data['name'], data['email']))
+    conn.commit()
+    cursor.close()
+    conn.close()
+    return jsonify({'message': 'User created'}), 201
+
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=5000)
+
+flask
+mysql-connector-python
+
+db folder
+CREATE DATABASE IF NOT EXISTS mydb;
+USE mydb;
+
+CREATE TABLE IF NOT EXISTS users (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(100),
+    email VARCHAR(100)
+);
+
+delete folder
+# -------- Stage 1: Builder --------
+FROM python:3.10-slim AS builder
+
+WORKDIR /app
+
+# Install build dependencies
+RUN apt-get update && apt-get install -y gcc
+
+# Copy requirements and install
+COPY delete/requirements.txt .
+RUN pip install --user -r requirements.txt
+
+# Copy app code and shared config
+COPY delete/app.py .
+COPY shared/db_config.py ./shared/db_config.py
+
+# -------- Stage 2: Runtime --------
+FROM python:3.10-slim
+
+WORKDIR /app
+
+# Copy installed packages
+COPY --from=builder /root/.local /root/.local
+ENV PATH=/root/.local/bin:$PATH
+
+# Copy app and shared config
+COPY delete/app.py .
+COPY shared/db_config.py ./shared/db_config.py
+
+EXPOSE 5000
+CMD ["python", "app.py"]
+
+from flask import Flask, jsonify
+from shared.db_config import get_connection
+
+app = Flask(__name__)
+
+@app.route('/delete/<int:user_id>', methods=['DELETE'])
+def delete_user(user_id):
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM users WHERE id=%s", (user_id,))
+    conn.commit()
+    cursor.close()
+    conn.close()
+    return jsonify({'message': 'User deleted'}), 200
+
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=5000)
+
+flask
+mysql-connector-python
+
+frontend folder 
+FROM nginx:alpine
+
+# Copy static files
+COPY index.html /usr/share/nginx/html/index.html
+COPY script.js /usr/share/nginx/html/script.js
+
+# Replace default config with custom reverse proxy
+COPY nginx.conf /etc/nginx/nginx.conf
+
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Vipin's CRUD App</title>
+</head>
+<body>
+  <h1>CRUD Dashboard</h1>
+  <button onclick="createUser()">Create</button>
+  <button onclick="readUsers()">Read</button>
+  <button onclick="updateUser()">Update</button>
+  <button onclick="deleteUser()">Delete</button>
+  <pre id="output"></pre>
+  <script src="script.js"></script>
+</body>
+</html>
+
+events {}
+
+http {
+  server {
+    listen 80;
+
+    location / {
+      root /usr/share/nginx/html;
+      index index.html;
+    }
+
+    location /api/create {
+      proxy_pass http://create:5000/cread;
+    }
+
+    location /api/read {
+      proxy_pass http://read:5000/read;
+    }
+
+    location /api/update {
+      proxy_pass http://update:5000/update;
+    }
+
+    location /api/delete {
+      proxy_pass http://delete:5000/delete;
+    }
+  }
+}
+
+function createUser() {
+  fetch('/api/create', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Vipin', email: 'vipin@example.com' })
+  })
+  .then(res => res.json())
+  .then(data => console.log(data));
+}
+
+function updateUser() {
+  fetch('/api/update/1', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Updated Vipin', email: 'vipin@newmail.com' })
+  })
+  .then(res => res.json())
+  .then(data => console.log(data));
+}
+
+
+function readUsers() {
+  fetch('/api/read')
+    .then(res => res.json())
+    .then(data => console.log(data));
+}
+
+
+function deleteUser() {
+  fetch('/api/delete/1', { method: 'DELETE' })
+    .then(res => res.json())
+    .then(data => console.log(data));
+}
+
+read folder 
+# -------- Stage 1: Builder --------
+FROM python:3.10-slim AS builder
+
+WORKDIR /app
+
+# Install build dependencies
+RUN apt-get update && apt-get install -y gcc
+
+# Copy requirements and install
+COPY read/requirements.txt .
+RUN pip install --user -r requirements.txt
+
+# Copy app code and shared config
+COPY read/app.py .
+COPY shared/db_config.py ./shared/db_config.py
+
+# -------- Stage 2: Runtime --------
+FROM python:3.10-slim
+
+WORKDIR /app
+
+# Copy installed packages
+COPY --from=builder /root/.local /root/.local
+ENV PATH=/root/.local/bin:$PATH
+
+# Copy app and shared config
+COPY read/app.py .
+COPY shared/db_config.py ./shared/db_config.py
+
+EXPOSE 5000
+CMD ["python", "app.py"]
+
+from flask import Flask, jsonify
+from shared.db_config import get_connection
+
+app = Flask(__name__)
+
+@app.route('/read', methods=['GET'])
+def read_users():
+    conn = get_connection()
+    cursor = conn.cursor(dictionary=True)
+    cursor.execute("SELECT * FROM users")
+    users = cursor.fetchall()
+    cursor.close()
+    conn.close()
+    return jsonify(users), 200
+
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=5000)
+
+flask
+mysql-connector-python
+
+shared folder 
+import mysql.connector
+
+def get_connection():
+    return mysql.connector.connect(
+        host='db',
+        user='root',
+        password='rootpass',
+        database='mydb'
+    )
+
+update folder 
+# -------- Stage 1: Builder --------
+FROM python:3.10-slim AS builder
+
+WORKDIR /app
+
+# Install build dependencies
+RUN apt-get update && apt-get install -y gcc
+
+# Copy requirements and install
+COPY update/requirements.txt .
+RUN pip install --user -r requirements.txt
+
+# Copy app code and shared config
+COPY update/app.py .
+COPY shared/db_config.py ./shared/db_config.py
+
+# -------- Stage 2: Runtime --------
+FROM python:3.10-slim
+
+WORKDIR /app
+
+# Copy installed packages
+COPY --from=builder /root/.local /root/.local
+ENV PATH=/root/.local/bin:$PATH
+
+# Copy app and shared config
+COPY read/app.py .
+COPY shared/db_config.py ./shared/db_config.py
+
+EXPOSE 5000
+CMD ["python", "app.py"]
+
+from flask import Flask, request, jsonify
+from shared.db_config import get_connection
+
+app = Flask(__name__)
+
+@app.route('/update/<int:user_id>', methods=['PUT'])
+def update_user(user_id):
+    data = request.json
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("UPDATE users SET name=%s, email=%s WHERE id=%s", (data['name'], data['email'], user_id))
+    conn.commit()
+    cursor.close()
+    conn.close()
+    return jsonify({'message': 'User updated'}), 200
+
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=5000)
+
+flask
+mysql-connector-python
+
